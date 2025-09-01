@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>OSM Map with Search & Routing</title>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <style>
+    #map { height: 100vh; width: 100%; }
+    .search-box {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: white;
+      padding: 10px;
+      border-radius: 8px;
+      z-index: 1000;
+    }
+    input {
+      margin: 5px;
+      padding: 5px;
+      width: 200px;
+    }
+    button {
+      padding: 5px 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="search-box">
+    <input type="text" id="start" placeholder="Enter start location">
+    <input type="text" id="end" placeholder="Enter destination">
+    <button onclick="searchAndRoute()">Route</button>
+  </div>
+  <div id="map"></div>
+
+  <script>
+    // Initialize the map
+    var map = L.map('map').setView([51.505, -0.09], 13);
+
+    // OSM tiles (no API key needed)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    var markers = [];
+    var routeLayer;
+
+    // Function to search address (Nominatim API)
+    async function geocode(address) {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}`;
+      const response = await fetch(url);
+      const data = await response.json();
+      if (data.length > 0) {
+        return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+      }
+      alert("Location not found: " + address);
+      return null;
+    }
+
+    // Draw route between two points (OSRM API)
+    async function drawRoute(startCoords, endCoords) {
+      const url = `https://router.project-osrm.org/route/v1/driving/${startCoords[1]},${startCoords[0]};${endCoords[1]},${endCoords[0]}?overview=full&geometries=geojson`;
+      const response = await fetch(url);
+      const data = await response.json();
+      if (data.routes.length > 0) {
+        const route = data.routes[0].geometry;
+        if (routeLayer) map.removeLayer(routeLayer);
+        routeLayer = L.geoJSON(route).addTo(map);
+        map.fitBounds(routeLayer.getBounds());
+      }
+    }
+
+    // Main function to search and route
+    async function searchAndRoute() {
+      const startInput = document.getElementById('start').value;
+      const endInput = document.getElementById('end').value;
+      if (!startInput || !endInput) {
+        alert("Enter both start and destination");
+        return;
+      }
+
+      const startCoords = await geocode(startInput);
+      const endCoords = await geocode(endInput);
+
+      if (startCoords && endCoords) {
+        markers.forEach(m => map.removeLayer(m));
+        markers = [];
+
+        markers.push(L.marker(startCoords).addTo(map).bindPopup("Start").openPopup());
+        markers.push(L.marker(endCoords).addTo(map).bindPopup("Destination").openPopup());
+
+        drawRoute(startCoords, endCoords);
+      }
+    }
+  </script>
+</body>
+</html>
